@@ -7,7 +7,7 @@
 <h2>{{ card.question }}</h2>
 <p>{% include "status.html" %}</p>
 <p>{{ card.document_title }}. {{ card.act_number }}</p>
-<p>Пункт: {{ card.clause_ref }}. Его меняют в data/cards.csv, не в этой форме.</p>
+<p>Пункт: {{ card.clause_ref }}</p>
 <p>Редакция: {{ card.edition }}</p>
 
 {% if saved %}
