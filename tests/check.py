@@ -253,7 +253,7 @@ def check_real_site():
 
     missed = client.get("/?q=подводная+лодка").get_data(as_text=True)
     check("Подходящей проверенной карточки нет" in missed, "чужой вопрос без модели остаётся отказом")
-    check("Локальная модель тоже не уверена" not in missed, "без файла модели отказ не ссылается на неё")
+    check("Этот вопрос не найден" not in missed, "без файла модели отказ не ссылается на неё")
 
     g0 = client.get("/g0").get_data(as_text=True)
     check("пункт 26" in g0, "Г0 показывает пункт по переадресовке")
@@ -269,9 +269,16 @@ def check_real_site():
 
 def check_metrics():
     code, lines = metrics.check_file(os.path.join(ROOT, "data", "protocol.csv"))
+    check(code == 0, "протокол проекта читается")
+
+    empty_folder = tempfile.mkdtemp()
+    empty_path = os.path.join(empty_folder, "protocol.csv")
+    write_csv(empty_path, metrics.COLUMNS, [])
+    code, lines = metrics.check_file(empty_path)
     text = "\n".join(lines)
     check(code == 0, "пустой протокол не считается ошибкой")
     check("Протокол пустой" in text, "пустой протокол об этом пишет")
+    shutil.rmtree(empty_folder)
 
     folder = tempfile.mkdtemp()
     path = os.path.join(folder, "protocol.csv")
@@ -330,6 +337,18 @@ def check_metrics():
     print("Метрики считаются, пустой протокол не ломает запуск.")
 
 
+def check_card_fits():
+    card = {
+        "question": "В каких случаях перевозчик может отказать в переадресовке?",
+        "category": "Переадресовка",
+        "keywords": "переадресовка отказ",
+        "answer_text": "Перевозчик может отказать, если нет возможности.",
+    }
+    check(model.card_fits("футбол", card) == False, "чужое слово не открывает карточку")
+    check(model.card_fits("переадресовка груза", card) == True, "слово карточки оставляет карточку")
+    print("Чужое слово не проходит к карточке.")
+
+
 def check_model():
     folder = tempfile.mkdtemp()
     cards = [
@@ -352,7 +371,7 @@ def check_model():
     try:
         refused = client.get("/?q=просьба+отказ").get_data(as_text=True)
         check("Подходящей проверенной карточки нет" in refused, "ответ ОТКАЗ оставляет страницу отказа")
-        check("Локальная модель тоже не уверена" in refused, "отказ модели написан на странице")
+        check("Этот вопрос не найден" in refused, "отказ модели написан на странице")
         check("ГОТОВЫЙ_ОТВЕТ" not in refused, "отказ модели не показывает ответ")
 
         picked = client.get("/?q=найди+карточку").get_data(as_text=True)
@@ -361,7 +380,7 @@ def check_model():
 
         foreign = client.get("/?q=чужая+тема").get_data(as_text=True)
         check("Подходящей проверенной карточки нет" in foreign, "выдуманный id не открывает карточку")
-        check("Локальная модель тоже не уверена" in foreign, "чужой id считается отказом")
+        check("Этот вопрос не найден" in foreign, "чужой id считается отказом")
         check("ГОТОВЫЙ_ОТВЕТ" not in foreign, "чужой id не показывает чужой ответ")
     finally:
         model.choose_card = original
@@ -377,6 +396,7 @@ def main():
     check_pages()
     check_real_site()
     check_metrics()
+    check_card_fits()
     check_model()
     print("Все проверки прошли.")
 

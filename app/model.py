@@ -1,5 +1,7 @@
 import os
 
+import search
+
 FILE_NAME = "Vikhr-Qwen-2.5-1.5b-Instruct-Q4_K_M.gguf"
 
 
@@ -36,6 +38,18 @@ def build_prompt(question, cards):
     lines.append("")
     lines.append("Напиши только id карточки из списка или слово ОТКАЗ.")
     return "\n".join(lines)
+
+
+def card_fits(query, card):
+    words = search.words_of(query)
+    if len(words) == 0:
+        return False
+    text = card["question"] + " " + card["category"] + " " + card["keywords"] + " " + card["answer_text"]
+    haystack = search.normalize(text)
+    for word in words:
+        if word in haystack:
+            return True
+    return False
 
 
 def pick_card_id(answer, cards):
@@ -96,4 +110,10 @@ def choose_card(path, question, cards, cache):
     except Exception as error:
         print("Модель не ответила: " + str(error))
         return {"asked": True, "card_id": ""}
-    return {"asked": True, "card_id": pick_card_id(answer, cards)}
+    card_id = pick_card_id(answer, cards)
+    if card_id == "":
+        return {"asked": True, "card_id": ""}
+    for card in cards:
+        if card["card_id"] == card_id and card_fits(question, card):
+            return {"asked": True, "card_id": card_id}
+    return {"asked": True, "card_id": ""}
