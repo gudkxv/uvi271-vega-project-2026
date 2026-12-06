@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.join(ROOT, "app"))
 
 import app as site
 import db
+import model
 import search
 
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -89,9 +90,9 @@ def check_baseline():
     card_ids = []
     for card in cards:
         card_ids.append(card["question_id"])
-        check(card["status"] == "черновик", "статус " + card["card_id"] + " должен быть черновик")
+        check(card["status"] == "проверено", "статус " + card["card_id"] + " должен быть проверено")
     check(card_ids == ids, "карточки идут в том же порядке, что и топ-10")
-    print("Точка отсчёта совпала с запиской, карточки — черновики.")
+    print("Точка отсчёта совпала с запиской, карточки проверены.")
 
 
 def check_search():
@@ -243,22 +244,27 @@ def check_real_site():
     client = application.test_client()
 
     home = client.get("/").get_data(as_text=True)
-    check("Проверенных карточек пока нет" in home, "на старте сотруднику нечего открыть")
+    check("Проверенных карточек пока нет" not in home, "проверенные темы видны на главной")
+    check("В каких случаях перевозчик может отказать в переадресовке?" in home, "карточка переадресовки на главной")
 
-    missed = client.get("/?q=переадресовка").get_data(as_text=True)
-    check("Подходящей проверенной карточки нет" in missed, "черновик не находится поиском")
-    check("не сверен с официальной публикацией" not in missed, "поиск не показывает текст черновика")
+    found = client.get("/?q=переадресовка").get_data(as_text=True)
+    check("В каких случаях перевозчик может отказать в переадресовке?" in found, "поиск находит проверенную карточку")
+    check("Подходящей проверенной карточки нет" not in found, "проверенная карточка не прячется")
+
+    missed = client.get("/?q=подводная+лодка").get_data(as_text=True)
+    check("Подходящей проверенной карточки нет" in missed, "чужой вопрос без модели остаётся отказом")
+    check("Локальная модель тоже не уверена" not in missed, "без файла модели отказ не ссылается на неё")
 
     g0 = client.get("/g0").get_data(as_text=True)
     check("пункт 26" in g0, "Г0 показывает пункт по переадресовке")
-    check("не сверен с официальной публикацией" not in g0, "Г0 не показывает готовый ответ")
     check("Каталог Г0" in g0, "страница Г0 подписана")
 
     edit = client.get("/edit/C057").get_data(as_text=True)
-    check("не сверен с официальной публикацией" in edit, "правка открывает черновик Q057")
+    check("Юрист Юристыч" in edit, "правка показывает учебную отметку")
+    check("проверено" in edit, "правка показывает статус проверено")
 
     shutil.rmtree(folder)
-    print("Настоящие карточки: черновики скрыты, Г0 показывает только ссылку.")
+    print("Настоящие карточки: проверенные видны в поиске, Г0 показывает пункт.")
 
 
 def check_metrics():
@@ -324,12 +330,54 @@ def check_metrics():
     print("Метрики считаются, пустой протокол не ломает запуск.")
 
 
+def check_model():
+    folder = tempfile.mkdtemp()
+    cards = [
+        make_card("c-ok", "Q1", "ГОТОВЫЙ_ОТВЕТ", "проверено", "доставка штемпель", "статья 33"),
+    ]
+    questions = [
+        make_question("Q1", "Сроки", "Когда начинается доставка груза"),
+    ]
+    client, cards_path = build_client(folder, cards, questions)
+    original = model.choose_card
+
+    def fake(path, question, cards_in, cache):
+        if "отказ" in question:
+            return {"asked": True, "card_id": ""}
+        if "найди" in question:
+            return {"asked": True, "card_id": "c-ok"}
+        return {"asked": True, "card_id": "нет-такой"}
+
+    model.choose_card = fake
+    try:
+        refused = client.get("/?q=просьба+отказ").get_data(as_text=True)
+        check("Подходящей проверенной карточки нет" in refused, "ответ ОТКАЗ оставляет страницу отказа")
+        check("Локальная модель тоже не уверена" in refused, "отказ модели написан на странице")
+        check("ГОТОВЫЙ_ОТВЕТ" not in refused, "отказ модели не показывает ответ")
+
+        picked = client.get("/?q=найди+карточку").get_data(as_text=True)
+        check("По словам карточка не нашлась" in picked, "известный id показывает выбор модели")
+        check("Когда начинается доставка груза" in picked, "модель открывает существующую карточку")
+
+        foreign = client.get("/?q=чужая+тема").get_data(as_text=True)
+        check("Подходящей проверенной карточки нет" in foreign, "выдуманный id не открывает карточку")
+        check("Локальная модель тоже не уверена" in foreign, "чужой id считается отказом")
+        check("ГОТОВЫЙ_ОТВЕТ" not in foreign, "чужой id не показывает чужой ответ")
+    finally:
+        model.choose_card = original
+
+    shutil.rmtree(folder)
+    print("Модель на пустом поиске: отказ, верный id и чужой id.")
+
+
 def main():
+    os.environ["MODEL_PATH"] = os.path.join(tempfile.gettempdir(), "vega-test-no-model.gguf")
     check_baseline()
     check_search()
     check_pages()
     check_real_site()
     check_metrics()
+    check_model()
     print("Все проверки прошли.")
 
 

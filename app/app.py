@@ -9,6 +9,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import db
+import model
 import search
 from flask import Flask, redirect, render_template, request, url_for
 
@@ -18,12 +19,15 @@ def create_app(cards_path, questions_path, db_path):
     application.config["CARDS_PATH"] = cards_path
     application.config["QUESTIONS_PATH"] = questions_path
     application.config["DB_PATH"] = db_path
+    application.config["MODEL_PATH"] = model.default_path(ROOT)
+    application.config["MODEL_CACHE"] = model.empty_cache()
     db.init_db(db_path, cards_path, questions_path)
 
     @application.get("/")
     def home():
         query = request.args.get("q", "").strip()
         verified = db.get_cards(application.config["DB_PATH"], verified_only=True)
+        model_asked = False
         if query == "":
             found = verified
             mode = "list"
@@ -32,10 +36,33 @@ def create_app(cards_path, questions_path, db_path):
         else:
             found = search.find_cards(verified, query)
             if len(found) == 0:
-                mode = "miss"
+                choice = model.choose_card(
+                    application.config["MODEL_PATH"],
+                    query,
+                    verified,
+                    application.config["MODEL_CACHE"],
+                )
+                model_asked = choice["asked"]
+                chosen = None
+                for card in verified:
+                    if card["card_id"] == choice["card_id"]:
+                        chosen = card
+                if chosen is None:
+                    mode = "miss"
+                    found = []
+                else:
+                    mode = "model"
+                    found = [chosen]
             else:
                 mode = "found"
-        return render_template("index.html", title="Поиск", query=query, cards=found, mode=mode)
+        return render_template(
+            "index.html",
+            title="Поиск",
+            query=query,
+            cards=found,
+            mode=mode,
+            model_asked=model_asked,
+        )
 
     @application.get("/card/<card_id>")
     def card_page(card_id):
