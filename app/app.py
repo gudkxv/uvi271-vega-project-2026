@@ -10,6 +10,7 @@ if HERE not in sys.path:
 
 import db
 import model
+import norms
 import search
 from flask import Flask, redirect, render_template, request, url_for
 
@@ -21,6 +22,8 @@ def create_app(cards_path, questions_path, db_path):
     application.config["DB_PATH"] = db_path
     application.config["MODEL_PATH"] = model.default_path(ROOT)
     application.config["MODEL_CACHE"] = model.empty_cache()
+    application.config["NORMS_PATH"] = norms.default_path(ROOT)
+    application.config["NORMS_CACHE"] = norms.empty_cache()
     db.init_db(db_path, cards_path, questions_path)
 
     @application.get("/")
@@ -28,6 +31,7 @@ def create_app(cards_path, questions_path, db_path):
         query = request.args.get("q", "").strip()
         verified = db.get_cards(application.config["DB_PATH"], verified_only=True)
         model_asked = False
+        articles = []
         if query == "":
             found = verified
             mode = "list"
@@ -48,8 +52,17 @@ def create_app(cards_path, questions_path, db_path):
                     if card["card_id"] == choice["card_id"]:
                         chosen = card
                 if chosen is None:
-                    mode = "miss"
-                    found = []
+                    articles = norms.find_articles(
+                        application.config["NORMS_PATH"],
+                        query,
+                        application.config["NORMS_CACHE"],
+                    )
+                    if len(articles) == 0:
+                        mode = "miss"
+                        found = []
+                    else:
+                        mode = "norms"
+                        found = []
                 else:
                     mode = "model"
                     found = [chosen]
@@ -60,6 +73,7 @@ def create_app(cards_path, questions_path, db_path):
             title="Поиск",
             query=query,
             cards=found,
+            articles=articles,
             mode=mode,
             model_asked=model_asked,
         )

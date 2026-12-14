@@ -16,6 +16,21 @@
   <p>Этот вопрос не найден.</p>
   {% endif %}
 </section>
+{% elif mode == "norms" %}
+<section>
+  <h2>Проверенной карточки нет. Близкие статьи Устава</h2>
+  <p>Это не проверенная карточка. Справочник показывает фрагмент документа и ссылку, ответ по нему не пишет.</p>
+  <ul class="results">
+    {% for article in articles %}
+    <li>
+      <p>{{ article.clause_ref }}</p>
+      <p>{{ article.text }}</p>
+      <p class="meta">Сходство: {{ article.score_text }}</p>
+      <p><a href="{{ article.source_url }}">Текст на портале</a></p>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
 {% elif mode == "empty" %}
 <section class="miss">
   <h2>Проверенных карточек пока нет</h2>

@@ -12,6 +12,7 @@ sys.path.insert(0, os.path.join(ROOT, "app"))
 import app as site
 import db
 import model
+import norms
 import search
 
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -389,8 +390,56 @@ def check_model():
     print("Модель на пустом поиске: отказ, верный id и чужой id.")
 
 
+def check_norms():
+    folder = tempfile.mkdtemp()
+    cards = [
+        make_card("c-ok", "Q1", "ГОТОВЫЙ_ОТВЕТ", "проверено", "доставка штемпель", "статья 33"),
+    ]
+    questions = [
+        make_question("Q1", "Сроки", "Когда начинается доставка груза"),
+    ]
+    client = build_client(folder, cards, questions)[0]
+    original_find = norms.find_articles
+    original_choice = model.choose_card
+
+    def fake_choice(path, question, cards_in, cache):
+        return {"asked": True, "card_id": ""}
+
+    def fake_find(path, question, cache):
+        if "пусто" in question:
+            return []
+        return [{
+            "clause_ref": "статья 38",
+            "source_url": "http://pravo.gov.ru/proxy/ips/?docbody=&nd=102079676",
+            "text": "хранятся бесплатно в течение двадцати четырех часов",
+            "score_text": "0.876",
+        }]
+
+    norms.find_articles = fake_find
+    model.choose_card = fake_choice
+    try:
+        hit = client.get("/?q=хранение+на+станции").get_data(as_text=True)
+        check("статья 38" in hit, "список показывает статью")
+        check("pravo.gov.ru" in hit, "список показывает ссылку")
+        check("Это не проверенная карточка" in hit, "статья не выдаётся за карточку")
+        check("ГОТОВЫЙ_ОТВЕТ" not in hit, "список не подставляет ответ карточки")
+        check("Этот вопрос не найден" not in hit, "найденная статья не считается отказом")
+
+        empty = client.get("/?q=пусто+совсем").get_data(as_text=True)
+        check("Этот вопрос не найден" in empty, "пустой список остаётся отказом")
+        check("статья 38" not in empty, "пустой список не показывает статью")
+        check("ГОТОВЫЙ_ОТВЕТ" not in empty, "пустой список не подставляет ответ")
+    finally:
+        norms.find_articles = original_find
+        model.choose_card = original_choice
+
+    shutil.rmtree(folder)
+    print("После карточки: список статей или отказ.")
+
+
 def main():
     os.environ["MODEL_PATH"] = os.path.join(tempfile.gettempdir(), "vega-test-no-model.gguf")
+    os.environ["NORMS_PATH"] = os.path.join(tempfile.gettempdir(), "vega-test-no-norms")
     check_baseline()
     check_search()
     check_pages()
@@ -398,6 +447,7 @@ def main():
     check_metrics()
     check_card_fits()
     check_model()
+    check_norms()
     print("Все проверки прошли.")
 
 
