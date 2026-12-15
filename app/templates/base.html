@@ -7,6 +7,27 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
+  <aside class="live-stats" aria-live="polite" data-stats-url="{{ url_for('branch_stats') }}">
+    <p class="live-stats-title">Статистика <span class="live-dot"></span></p>
+    <ul>
+      <li>
+        <span class="live-label">Поиск по словам</span>
+        <strong class="live-count" data-branch="words">{{ stats.words }}</strong>
+      </li>
+      <li>
+        <span class="live-label">Поиск модели по смыслу</span>
+        <strong class="live-count" data-branch="model">{{ stats.model }}</strong>
+      </li>
+      <li>
+        <span class="live-label">Поиск модели в RAG</span>
+        <strong class="live-count" data-branch="rag">{{ stats.rag }}</strong>
+      </li>
+      <li>
+        <span class="live-label">Честный отказ</span>
+        <strong class="live-count" data-branch="refuse">{{ stats.refuse }}</strong>
+      </li>
+    </ul>
+  </aside>
   <header>
     <div class="wrap">
       <p class="mark">УВИ-271 · команда «Вега»</p>
@@ -22,5 +43,41 @@
   <main class="wrap">
     {% block body %}{% endblock %}
   </main>
+  <script>
+    (function () {
+      var box = document.querySelector(".live-stats");
+      if (!box) {
+        return;
+      }
+      var url = box.getAttribute("data-stats-url");
+      var names = ["words", "model", "rag", "refuse"];
+
+      function show(data) {
+        var i;
+        for (i = 0; i < names.length; i++) {
+          var name = names[i];
+          var node = box.querySelector('[data-branch="' + name + '"]');
+          var next = String(data[name]);
+          if (node.textContent !== next) {
+            node.textContent = next;
+            node.classList.remove("bump");
+            node.offsetWidth;
+            node.classList.add("bump");
+          }
+        }
+      }
+
+      function load() {
+        fetch(url, {cache: "no-store"})
+          .then(function (response) {
+            return response.json();
+          })
+          .then(show)
+          .catch(function () {});
+      }
+
+      setInterval(load, 1000);
+    })();
+  </script>
 </body>
 </html>

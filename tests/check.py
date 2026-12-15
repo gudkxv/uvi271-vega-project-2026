@@ -231,6 +231,19 @@ def check_pages():
     g0_after = client.get("/g0").get_data(as_text=True)
     check("ПУНКТ-ПРОВЕРКА-99" in g0_after, "перечитать CSV подхватывает пункт")
 
+    page = client.get("/").get_data(as_text=True)
+    check("Поиск по словам" in page, "блок статистики на странице")
+    check("Поиск модели по смыслу" in page, "блок статистики: модель")
+    check("Поиск модели в RAG" in page, "блок статистики: RAG")
+    check("Честный отказ" in page, "блок статистики: отказ")
+    counts = client.get("/stats").get_json()
+    check(counts["words"] == 1, "поиск по словам посчитан один раз")
+    check(counts["refuse"] == 1, "пустой поиск посчитан как отказ")
+    check(counts["model"] == 0, "поиск по словам не считается моделью")
+    check(counts["rag"] == 0, "поиск по словам не считается RAG")
+    home_again = client.get("/stats").get_json()
+    check(home_again["words"] == 1, "страница статистики сама счёт не увеличивает")
+
     shutil.rmtree(folder)
     print("Страницы скрывают черновик, Г0 без ответа, правка меняет статус.")
 
@@ -383,6 +396,10 @@ def check_model():
         check("Подходящей проверенной карточки нет" in foreign, "выдуманный id не открывает карточку")
         check("Этот вопрос не найден" in foreign, "чужой id считается отказом")
         check("ГОТОВЫЙ_ОТВЕТ" not in foreign, "чужой id не показывает чужой ответ")
+        counts = client.get("/stats").get_json()
+        check(counts["model"] == 1, "выбор модели увеличивает свой счётчик")
+        check(counts["refuse"] == 2, "отказ модели увеличивает честный отказ")
+        check(counts["rag"] == 0, "отказ без статей не считается RAG")
     finally:
         model.choose_card = original
 
@@ -429,6 +446,10 @@ def check_norms():
         check("Этот вопрос не найден" in empty, "пустой список остаётся отказом")
         check("статья 38" not in empty, "пустой список не показывает статью")
         check("ГОТОВЫЙ_ОТВЕТ" not in empty, "пустой список не подставляет ответ")
+        counts = client.get("/stats").get_json()
+        check(counts["rag"] == 1, "найденные статьи увеличивают RAG")
+        check(counts["refuse"] == 1, "пустой список статей увеличивает отказ")
+        check(counts["model"] == 0, "статьи не считаются выбором карточки")
     finally:
         norms.find_articles = original_find
         model.choose_card = original_choice

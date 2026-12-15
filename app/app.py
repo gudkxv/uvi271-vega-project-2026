@@ -12,7 +12,8 @@ import db
 import model
 import norms
 import search
-from flask import Flask, redirect, render_template, request, url_for
+import stats
+from flask import Flask, jsonify, redirect, render_template, request, url_for
 
 
 def create_app(cards_path, questions_path, db_path):
@@ -25,6 +26,18 @@ def create_app(cards_path, questions_path, db_path):
     application.config["NORMS_PATH"] = norms.default_path(ROOT)
     application.config["NORMS_CACHE"] = norms.empty_cache()
     db.init_db(db_path, cards_path, questions_path)
+    stats.init_stats(db_path)
+
+    @application.context_processor
+    def inject_stats():
+        counts = stats.read_counts(application.config["DB_PATH"])
+        return {"stats": counts}
+
+    @application.get("/stats")
+    def branch_stats():
+        response = jsonify(stats.read_counts(application.config["DB_PATH"]))
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
     @application.get("/")
     def home():
@@ -68,6 +81,15 @@ def create_app(cards_path, questions_path, db_path):
                     found = [chosen]
             else:
                 mode = "found"
+        if query != "":
+            if mode == "found":
+                stats.add_hit(application.config["DB_PATH"], "words")
+            elif mode == "model":
+                stats.add_hit(application.config["DB_PATH"], "model")
+            elif mode == "norms":
+                stats.add_hit(application.config["DB_PATH"], "rag")
+            elif mode == "miss":
+                stats.add_hit(application.config["DB_PATH"], "refuse")
         return render_template(
             "index.html",
             title="Поиск",
