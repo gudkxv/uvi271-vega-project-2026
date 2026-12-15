@@ -71,7 +71,7 @@ def pick_card_id(answer, cards):
 def open_model(path):
     from llama_cpp import Llama
 
-    return Llama(model_path=path, n_ctx=2048, verbose=False)
+    return Llama(model_path=path, n_ctx=8192, verbose=False)
 
 
 def ask_text(llm, question, cards):
