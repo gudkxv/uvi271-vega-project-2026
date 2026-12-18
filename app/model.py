@@ -13,7 +13,13 @@ def default_path(root):
 
 
 def empty_cache():
-    return {"loaded": False, "llm": None}
+    return {
+        "loaded": False,
+        "llm": None,
+        "embedder": None,
+        "vectors": None,
+        "vector_key": "",
+    }
 
 
 def clip(text):
@@ -41,7 +47,7 @@ def build_prompt(question, cards):
 
 
 def card_fits(query, card):
-    words = search.words_of(query)
+    words = search.content_words(query)
     if len(words) == 0:
         return False
     text = card["question"] + " " + card["category"] + " " + card["keywords"] + " " + card["answer_text"]
@@ -90,12 +96,69 @@ def ask_text(llm, question, cards):
     return result["choices"][0]["message"]["content"]
 
 
+MEANING_MIN = 0.87
+EMBED_NAME = "intfloat/multilingual-e5-small"
+
+
+def card_text(card):
+    return card["question"] + " " + card["keywords"]
+
+
+def open_embedder():
+    from sentence_transformers import SentenceTransformer
+
+    return SentenceTransformer(EMBED_NAME)
+
+
+def remember_cards(cards, cache):
+    if cache["embedder"] is None:
+        cache["embedder"] = open_embedder()
+    key = ""
+    for card in cards:
+        key = key + card["card_id"]
+    if cache["vector_key"] == key:
+        return
+    lines = []
+    for card in cards:
+        lines.append("passage: " + card_text(card))
+    cache["vectors"] = cache["embedder"].encode(lines, normalize_embeddings=True)
+    cache["vector_key"] = key
+
+
+def best_meaning(question, cards, cache):
+    remember_cards(cards, cache)
+    encoded = cache["embedder"].encode(
+        ["query: " + question],
+        normalize_embeddings=True,
+    )
+    vector = encoded[0]
+    best_score = -1
+    best = None
+    index = 0
+    while index < len(cards):
+        score = float(cache["vectors"][index] @ vector)
+        if score > best_score:
+            best_score = score
+            best = cards[index]
+        index = index + 1
+    if best is None or best_score < MEANING_MIN:
+        return ""
+    if not card_fits(question, best):
+        return ""
+    return best["card_id"]
+
+
 def choose_card(path, question, cards, cache):
     missed = {"asked": False, "card_id": ""}
     if question.strip() == "" or len(cards) == 0:
         return missed
     if path == "" or not os.path.exists(path):
         return missed
+    try:
+        card_id = best_meaning(question, cards, cache)
+        return {"asked": True, "card_id": card_id}
+    except Exception as error:
+        print("Поиск по смыслу не сработал: " + str(error))
     if not cache["loaded"]:
         cache["loaded"] = True
         try:

@@ -39,6 +39,15 @@ def create_app(cards_path, questions_path, db_path):
         response.headers["Cache-Control"] = "no-store"
         return response
 
+    @application.route("/stats/reset", methods=["GET", "POST"])
+    def reset_stats():
+        stats.reset_counts(application.config["DB_PATH"])
+        if request.method == "POST":
+            response = jsonify(stats.read_counts(application.config["DB_PATH"]))
+            response.headers["Cache-Control"] = "no-store"
+            return response
+        return redirect(url_for("home"))
+
     @application.get("/")
     def home():
         query = request.args.get("q", "").strip()

@@ -34,6 +34,13 @@ def add_hit(db_path, branch):
     connection.close()
 
 
+def reset_counts(db_path):
+    connection = db.connect(db_path)
+    connection.execute("UPDATE branch_stats SET hits = 0")
+    connection.commit()
+    connection.close()
+
+
 def read_counts(db_path):
     connection = db.connect(db_path)
     rows = connection.execute("SELECT branch, hits FROM branch_stats").fetchall()

@@ -190,10 +190,65 @@ footer {
   box-shadow: 0 10px 28px rgba(29, 26, 22, 0.1);
 }
 
-.live-stats-title {
+.live-tab {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  width: 100%;
   margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
   font-size: 0.95rem;
   font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.live-tab::after {
+  content: "‹";
+  margin-left: auto;
+  font-weight: 400;
+  opacity: 0.75;
+}
+
+.live-body {
+  margin: 0;
+  padding: 0;
+}
+
+.live-stats.is-collapsed {
+  left: 0;
+  width: auto;
+  padding: 0.9rem 0.45rem;
+  border-left: 0;
+  border-radius: 0 14px 14px 0;
+}
+
+.live-stats.is-collapsed .live-body {
+  display: none;
+}
+
+.live-stats.is-collapsed .live-tab {
+  flex-direction: column;
+  width: auto;
+  gap: 0.55rem;
+}
+
+.live-stats.is-collapsed .live-tab::after {
+  content: "›";
+  margin-left: 0;
+}
+
+.live-stats.is-collapsed .live-tab-label {
+  writing-mode: vertical-rl;
+  letter-spacing: 0.04em;
+}
+
+.live-stats.is-collapsed .live-dot {
+  margin-left: 0;
 }
 
 .live-dot {
@@ -246,6 +301,18 @@ footer {
 
 .live-count.bump {
   animation: count-bump 0.45s ease;
+}
+
+.live-reset {
+  margin: 0.15rem 0 0;
+  text-align: right;
+}
+
+.live-reset a {
+  color: rgba(246, 243, 234, 0.78);
+  font-size: 0.75rem;
+  text-decoration: underline;
+  text-underline-offset: 0.12rem;
 }
 
 @keyframes live-pulse {

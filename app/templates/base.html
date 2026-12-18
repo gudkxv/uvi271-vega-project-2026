@@ -8,7 +8,11 @@
 </head>
 <body>
   <aside class="live-stats" aria-live="polite" data-stats-url="{{ url_for('branch_stats') }}">
-    <p class="live-stats-title">Статистика <span class="live-dot"></span></p>
+    <button type="button" class="live-tab" aria-expanded="true" aria-controls="live-stats-body">
+      <span class="live-dot"></span>
+      <span class="live-tab-label">Статистика</span>
+    </button>
+    <div class="live-body" id="live-stats-body">
     <ul>
       <li>
         <span class="live-label">Поиск по словам</span>
@@ -27,6 +31,8 @@
         <strong class="live-count" data-branch="refuse">{{ stats.refuse }}</strong>
       </li>
     </ul>
+    <p class="live-reset"><a href="{{ url_for('reset_stats') }}">Сбросить</a></p>
+    </div>
   </aside>
   <header>
     <div class="wrap">
@@ -50,6 +56,8 @@
         return;
       }
       var url = box.getAttribute("data-stats-url");
+      var resetLink = box.querySelector(".live-reset a");
+      var tab = box.querySelector(".live-tab");
       var names = ["words", "model", "rag", "refuse"];
 
       function show(data) {
@@ -74,6 +82,29 @@
           })
           .then(show)
           .catch(function () {});
+      }
+
+      if (tab) {
+        tab.addEventListener("click", function () {
+          var closed = box.classList.toggle("is-collapsed");
+          if (closed) {
+            tab.setAttribute("aria-expanded", "false");
+          } else {
+            tab.setAttribute("aria-expanded", "true");
+          }
+        });
+      }
+
+      if (resetLink) {
+        resetLink.addEventListener("click", function (event) {
+          event.preventDefault();
+          fetch(resetLink.getAttribute("href"), {method: "POST", cache: "no-store"})
+            .then(function (response) {
+              return response.json();
+            })
+            .then(show)
+            .catch(function () {});
+        });
       }
 
       setInterval(load, 1000);
