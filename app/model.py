@@ -1,4 +1,5 @@
 import os
+from threading import Lock
 
 import search
 
@@ -14,7 +15,9 @@ def default_path(root):
 
 def empty_cache():
     return {
+        "lock": Lock(),
         "loaded": False,
+        "embedder_failed": False,
         "llm": None,
         "embedder": None,
         "vectors": None,
@@ -107,15 +110,13 @@ def card_text(card):
 def open_embedder():
     from sentence_transformers import SentenceTransformer
 
-    return SentenceTransformer(EMBED_NAME)
+    return SentenceTransformer(EMBED_NAME, local_files_only=True)
 
 
 def remember_cards(cards, cache):
     if cache["embedder"] is None:
         cache["embedder"] = open_embedder()
-    key = ""
-    for card in cards:
-        key = key + card["card_id"]
+    key = tuple((card["card_id"], card_text(card)) for card in cards)
     if cache["vector_key"] == key:
         return
     lines = []
@@ -148,17 +149,31 @@ def best_meaning(question, cards, cache):
     return best["card_id"]
 
 
+def enabled(path):
+    return os.environ.get("VEGA_E5") == "1" or os.path.isfile(path)
+
+
 def choose_card(path, question, cards, cache):
     missed = {"asked": False, "card_id": ""}
-    if question.strip() == "" or len(cards) == 0:
+    if not question.strip() or not cards or not enabled(path):
         return missed
-    if path == "" or not os.path.exists(path):
-        return missed
-    try:
-        card_id = best_meaning(question, cards, cache)
-        return {"asked": True, "card_id": card_id}
-    except Exception as error:
-        print("Поиск по смыслу не сработал: " + str(error))
+    # Категории меняют набор векторов. Защищаем выбор и обновление
+    # одним замком, чтобы параллельный запрос не подменил индекс.
+    with cache["lock"]:
+        if not cache["embedder_failed"]:
+            try:
+                card_id = best_meaning(question, cards, cache)
+                return {"asked": True, "card_id": card_id}
+            except Exception as error:
+                cache["embedder_failed"] = True
+                print("Не удалось запустить поиск E5:", type(error).__name__)
+        if not os.path.isfile(path):
+            return missed
+        return choose_with_gguf(path, question, cards, cache)
+
+
+def choose_with_gguf(path, question, cards, cache):
+    missed = {"asked": False, "card_id": ""}
     if not cache["loaded"]:
         cache["loaded"] = True
         try:

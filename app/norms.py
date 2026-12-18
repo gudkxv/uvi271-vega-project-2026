@@ -44,7 +44,7 @@ def open_collection(path):
 def open_model():
     from sentence_transformers import SentenceTransformer
 
-    return SentenceTransformer(MODEL_NAME)
+    return SentenceTransformer(MODEL_NAME, local_files_only=True)
 
 
 def load(path, cache):

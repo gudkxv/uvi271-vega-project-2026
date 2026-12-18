@@ -1,60 +1,54 @@
 {% extends "base.html" %}
+{% from 'ui.html' import hero, results %}
 {% block body %}
-<form class="search" method="get" action="{{ url_for('home') }}">
-  <div class="grow">
-    <label for="q">Слова из вопроса</label>
-    <input id="q" name="q" value="{{ query }}" autocomplete="off">
+{{ hero('Помощник по нормативке', 'Локальный справочник', 'Вопрос или статья', 'home', query, ['Переадресовка', 'Срок доставки', 'Акт общей формы', 'Статья 33']) }}
+<div class="toolbar">
+  <h2>{{ {'list':'Проверенные темы', 'found':'Подходящие карточки', 'model':'По словам карточка не нашлась'}.get(mode, 'Результаты поиска') }}
+    {% if cards %}<span class="count">{{ cards|length }}</span>{% endif %}
+  </h2>
+  <div class="tools">
+    {% if query or category %}<a href="{{ url_for('home') }}">Сбросить</a>{% endif %}
+    <label class="filter">{{ icon('filter') }}
+      <select id="category" name="category" form="search" aria-label="Категория">
+        <option value="">Все категории</option>
+        {% for item in categories %}<option {% if item == category %}selected{% endif %}>{{ item }}</option>{% endfor %}
+      </select>
+    </label>
   </div>
-  <button type="submit">Найти</button>
-</form>
-
-{% if mode == "miss" %}
+</div>
+{% if mode == "empty" %}
+<section class="miss"><h2>Проверенных карточек пока нет</h2><p>Карточки появятся после проверки.</p></section>
+{% elif mode in ("norms", "miss") %}
 <section class="miss">
-  <h2>Подходящей проверенной карточки нет</h2>
-  <p>Справочник не подставляет предположительный ответ. Ищите норму в документе сами или обратитесь к юристу.</p>
-  {% if model_asked %}
-  <p>Этот вопрос не найден.</p>
-  {% endif %}
+  <h3>Подходящей проверенной карточки нет{% if category %} в этой категории{% endif %}</h3>
+  {% if model_asked and mode == "miss" %}<p>Этот вопрос не найден.</p>{% endif %}
+  <p>Попробуйте сократить запрос или сверить формулировку в документе.</p>
+  <div class="tools">
+    {% if category %}<a href="{{ url_for('home', q=query) }}">Все категории</a>{% endif %}
+    <a href="{{ url_for('ustav', q=query) }}">Искать в Уставе</a>
+    {% if web_enabled %}<a href="{{ url_for('web') }}">Перейти к веб-поиску {{ icon('arrow') }}</a>{% endif %}
+  </div>
 </section>
-{% elif mode == "norms" %}
-<section>
-  <h2>Проверенной карточки нет. Близкие статьи Устава</h2>
-  <p>Это не проверенная карточка. Справочник показывает фрагмент документа и ссылку, ответ по нему не пишет.</p>
-  <ul class="results">
-    {% for article in articles %}
-    <li>
-      <p>{{ article.clause_ref }}</p>
-      <p>{{ article.text }}</p>
-      <p class="meta">Сходство: {{ article.score_text }}</p>
-      <p><a href="{{ article.source_url }}">Текст на портале</a></p>
-    </li>
-    {% endfor %}
-  </ul>
-</section>
-{% elif mode == "empty" %}
-<section class="miss">
-  <h2>Проверенных карточек пока нет</h2>
-  <p>Черновики сотруднику не показываются. Сверьте пункт на странице правки и поставьте статус «проверено».</p>
-</section>
-{% else %}
-{% if mode == "model" %}
-<h2>По словам карточка не нашлась</h2>
-<p>Локальная модель выбрала эту карточку из проверенных.</p>
-{% elif mode == "found" %}
-<h2>Подходящие карточки</h2>
-{% else %}
-<h2>Проверенные темы</h2>
-{% endif %}
+{% if articles %}
+<h2>Близкие статьи Устава</h2>
+<p>Это не проверенная карточка. Сравните фрагмент с полным текстом статьи.</p>
 <ul class="results">
-  {% for card in cards %}
+  {% for article in articles %}
   <li>
-    <a href="{{ url_for('card_page', card_id=card.card_id) }}">{{ card.question }}</a>
-    <p class="meta">{{ card.question_id }} · {{ card.category }}</p>
-    {% if mode == "found" %}
-    <p class="meta">Совпало слов: {{ card.score }}</p>
-    {% endif %}
+    <a href="{{ url_for('ustav', q=article.clause_ref) }}">{{ article.clause_ref }}</a>
+    <p>{{ article.text }}</p>
+    <p class="meta">Сходство {{ article.score_text }} · <a href="{{ article.source_url }}">Текст на портале</a></p>
   </li>
   {% endfor %}
 </ul>
+{% endif %}
+{% if related %}
+<h2>Похожие темы</h2>
+<p class="meta">Совпала только часть запроса. Проверьте условия применения.</p>
+{{ results(related, 'related') }}
+{% endif %}
+{% else %}
+{% if mode == "model" %}<p>Локальная модель выбрала эту карточку из проверенных.</p>{% endif %}
+{{ results(cards, mode) }}
 {% endif %}
 {% endblock %}

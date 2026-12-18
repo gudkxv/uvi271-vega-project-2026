@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block body %}
+<a href="{{ url_for('ustav') }}">← Все статьи Устава</a>
+<article class="reading">
+  <p class="meta">{{ row.document_title }} · Локальная копия от 01.09.2026</p>
+  <h1>{{ row.clause_ref|capitalize }}</h1>
+  <p>{{ row.act_number }}</p>
+  {% for paragraph in row.paragraphs %}<p>{{ paragraph }}</p>{% endfor %}
+  <a href="{{ row.source_url }}" target="_blank" rel="noopener noreferrer">Сверить редакцию на pravo.gov.ru {{ icon('out') }}</a>
+</article>
+{% endblock %}

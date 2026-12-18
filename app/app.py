@@ -1,7 +1,11 @@
 # Локальный справочник. Запуск: python3 app/app.py
 
+import argparse
 import os
+import re
+import secrets
 import sys
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -13,7 +17,8 @@ import model
 import norms
 import search
 import stats
-from flask import Flask, jsonify, redirect, render_template, request, url_for
+import websearch
+from flask import Flask, abort, jsonify, redirect, render_template, request, url_for
 
 
 def create_app(cards_path, questions_path, db_path):
@@ -28,10 +33,71 @@ def create_app(cards_path, questions_path, db_path):
     db.init_db(db_path, cards_path, questions_path)
     stats.init_stats(db_path)
 
+    application.config["WEB_ENABLED"] = os.environ.get("VEGA_WEB", "1") != "0"
+    application.config["MAX_CONTENT_LENGTH"] = 256 * 1024
+    web_token = secrets.token_urlsafe(32)
+    charter = load_charter(Path(ROOT) / "data" / "norms")
+
+    @application.after_request
+    def privacy(response):
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["X-Frame-Options"] = "DENY"
+        if request.endpoint != "static":
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @application.route("/web", methods=["GET", "POST"])
+    def web():
+        groups = []
+        error = ""
+        query = ""
+        if request.method == "POST":
+            if not application.config["WEB_ENABLED"]:
+                abort(403)
+            if not secrets.compare_digest(request.form.get("token", "").encode(), web_token.encode()):
+                abort(403)
+            query = " ".join(request.form.get("q", "").split())
+            if not 3 <= len(query) <= websearch.MAX_QUERY:
+                error = f"Введите от 3 до {websearch.MAX_QUERY} символов."
+            else:
+                groups = websearch.search(query)
+                stats.add_hit(db_path, "web")
+        return render_template(
+            "web.html", title="Веб-поиск", query=query, groups=groups,
+            error=error, token=web_token, max_query=websearch.MAX_QUERY,
+        )
+
+    @application.get("/ustav")
+    def ustav():
+        query = request.args.get("q", "").strip()
+        number = article_number(query)
+        if number in charter:
+            return redirect(url_for("article", number=number))
+        needle = search.normalize(query)
+        results = []
+        for row in charter.values():
+            text = row["text"]
+            pos = search.normalize(text).find(needle)
+            if pos < 0 or number:
+                continue
+            start = max(0, pos - 65)
+            snippet = ("…" if start else "") + text[start:start + 215]
+            if start + 215 < len(text):
+                snippet += "…"
+            results.append(dict(row, excerpt=snippet))
+        return render_template("ustav.html", title="Устав", rows=results, query=query)
+
+    @application.get("/ustav/<number>")
+    def article(number):
+        if number not in charter:
+            abort(404)
+        row = charter[number]
+        return render_template("article.html", title=row["clause_ref"].capitalize(), row=row)
+
     @application.context_processor
     def inject_stats():
         counts = stats.read_counts(application.config["DB_PATH"])
-        return {"stats": counts}
+        return {"stats": counts, "web_enabled": application.config["WEB_ENABLED"]}
 
     @application.get("/stats")
     def branch_stats():
@@ -39,74 +105,57 @@ def create_app(cards_path, questions_path, db_path):
         response.headers["Cache-Control"] = "no-store"
         return response
 
-    @application.route("/stats/reset", methods=["GET", "POST"])
+    @application.post("/stats/reset")
     def reset_stats():
-        stats.reset_counts(application.config["DB_PATH"])
-        if request.method == "POST":
-            response = jsonify(stats.read_counts(application.config["DB_PATH"]))
-            response.headers["Cache-Control"] = "no-store"
-            return response
-        return redirect(url_for("home"))
+        stats.reset_counts(db_path)
+        return jsonify(stats.read_counts(db_path))
 
     @application.get("/")
     def home():
         query = request.args.get("q", "").strip()
-        verified = db.get_cards(application.config["DB_PATH"], verified_only=True)
-        model_asked = False
-        articles = []
-        if query == "":
-            found = verified
-            mode = "list"
-            if len(found) == 0:
-                mode = "empty"
+        number = article_number(query)
+        if number in charter:
+            return redirect(url_for("article", number=number))
+        if number:
+            return redirect(url_for("ustav", q=number))
+
+        verified = db.get_cards(db_path, verified_only=True)
+        categories = sorted({card["category"] for card in verified})
+        category = request.args.get("category", "")
+        if category and category in categories:
+            verified = [card for card in verified if card["category"] == category]
         else:
+            category = ""
+
+        articles = []
+        related = []
+        model_asked = False
+        found = verified
+        mode = "list" if verified else "empty"
+        if query:
             found = search.find_cards(verified, query)
-            if len(found) == 0:
+            mode = "found"
+            if not found:
                 choice = model.choose_card(
-                    application.config["MODEL_PATH"],
-                    query,
-                    verified,
-                    application.config["MODEL_CACHE"],
+                    application.config["MODEL_PATH"], query, verified, application.config["MODEL_CACHE"],
                 )
                 model_asked = choice["asked"]
-                chosen = None
-                for card in verified:
-                    if card["card_id"] == choice["card_id"]:
-                        chosen = card
-                if chosen is None:
+                found = [card for card in verified if card["card_id"] == choice["card_id"]]
+                mode = "model"
+            if not found:
+                related = search.suggestions(verified, query)
+                if not category:
                     articles = norms.find_articles(
-                        application.config["NORMS_PATH"],
-                        query,
-                        application.config["NORMS_CACHE"],
+                        application.config["NORMS_PATH"], query, application.config["NORMS_CACHE"],
                     )
-                    if len(articles) == 0:
-                        mode = "miss"
-                        found = []
-                    else:
-                        mode = "norms"
-                        found = []
-                else:
-                    mode = "model"
-                    found = [chosen]
-            else:
-                mode = "found"
-        if query != "":
-            if mode == "found":
-                stats.add_hit(application.config["DB_PATH"], "words")
-            elif mode == "model":
-                stats.add_hit(application.config["DB_PATH"], "model")
-            elif mode == "norms":
-                stats.add_hit(application.config["DB_PATH"], "rag")
-            elif mode == "miss":
-                stats.add_hit(application.config["DB_PATH"], "refuse")
+                mode = "norms" if articles else "miss"
+            branch = {"found": "words", "model": "model", "norms": "rag", "miss": "refuse"}
+            stats.add_hit(db_path, branch[mode])
+
         return render_template(
-            "index.html",
-            title="Поиск",
-            query=query,
-            cards=found,
-            articles=articles,
-            mode=mode,
-            model_asked=model_asked,
+            "index.html", title="Поиск", query=query, cards=found,
+            articles=articles, mode=mode, model_asked=model_asked, related=related,
+            category=category, categories=categories,
         )
 
     @application.get("/card/<card_id>")
@@ -116,11 +165,14 @@ def create_app(cards_path, questions_path, db_path):
             return render_template("missing.html", title="Нет карточки"), 404
         if card["status"] != "проверено":
             return render_template("hidden.html", title="Карточка не подтверждена", card=card)
-        return render_template("card.html", title="Карточка", card=card)
+        number = article_number(card["clause_ref"])
+        if "18-ФЗ" not in card["act_number"] or number not in charter:
+            number = None
+        return render_template("card.html", title="Карточка", card=card, number=number)
 
     @application.get("/g0")
     def g0_page():
-        cards = db.get_cards(application.config["DB_PATH"], verified_only=False)
+        cards = db.get_cards(application.config["DB_PATH"], verified_only=True)
         return render_template("g0.html", title="Каталог Г0", cards=cards)
 
     @application.get("/edit")
@@ -185,6 +237,24 @@ def create_app(cards_path, questions_path, db_path):
     return application
 
 
+def load_charter(folder):
+    # В CSV статьи записаны в одну строку. Восстанавливаем абзацы,
+    # только если они дословно совпадают со снимком из базы.
+    text = (folder / "18-fz.txt").read_text(encoding="utf-8")
+    blocks = re.split(r"(?m)(?=^Статья \d+(?: \d+)?\.)", text)
+    paragraphs = {" ".join(block.split()): block.strip().split("\n\n") for block in blocks}
+    articles = {}
+    for row in db.read_csv(folder / "chunks.csv"):
+        row["paragraphs"] = paragraphs.get(row["text"], [row["text"]])
+        articles[row["clause_ref"].split()[-1]] = row
+    return articles
+
+
+def article_number(text):
+    match = re.fullmatch(r"(?:(?:статья|ст\.?)\s*)?(\d{1,3}(?:\.\d+)?)(?:\s+устава)?", text, re.I)
+    return match.group(1) if match else None
+
+
 def default_paths():
     cards_path = os.path.join(ROOT, "data", "cards.csv")
     questions_path = os.path.join(ROOT, "src", "Данные_нормативка", "questions.csv")
@@ -193,6 +263,9 @@ def default_paths():
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Справочник Вега")
+    parser.add_argument("--port", type=int, default=5000)
+    args = parser.parse_args()
     cards_path, questions_path, db_path = default_paths()
     application = create_app(cards_path, questions_path, db_path)
-    application.run(host="127.0.0.1", port=5000)
+    application.run(host="127.0.0.1", port=args.port)

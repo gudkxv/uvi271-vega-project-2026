@@ -21,10 +21,10 @@ def load_etalon(path):
 
 
 def load_verified():
-    folder = tempfile.mkdtemp()
-    db_path = os.path.join(folder, "eval.sqlite")
-    db.init_db(db_path, CARDS_PATH, QUESTIONS_PATH)
-    return db.get_cards(db_path, verified_only=True)
+    with tempfile.TemporaryDirectory() as folder:
+        db_path = os.path.join(folder, "eval.sqlite")
+        db.init_db(db_path, CARDS_PATH, QUESTIONS_PATH)
+        return db.get_cards(db_path, verified_only=True)
 
 
 def is_own(row):
@@ -104,9 +104,19 @@ def main():
     cards = load_verified()
     print_numbers("Поиск по словам", count_rows(rows, cards, word_finder))
 
+    # Подсказка не равна правильному ответу. Считаем её отдельно.
+    missing = [row for row in rows if not word_finder(row, cards)]
+    hints = [(row, search.suggestions(cards, row["вопрос"])) for row in missing]
+    own = [row for row, _ in hints if is_own(row)]
+    hit = sum(is_own(row) and any(c["card_id"] == row["карточка"] for c in items)
+              for row, items in hints)
+    other = sum(bool(items) for row, items in hints if not is_own(row))
+    print(f"Нужная карточка среди подсказок после пропуска: {hit} из {len(own)}")
+    print(f"Подсказки вне охвата: {other} из {len(hints) - len(own)}")
+
     path = model.default_path(ROOT)
-    if path == "" or not os.path.exists(path):
-        print("Файла модели нет, второй подсчёт пропущен.")
+    if not model.enabled(path):
+        print("Смысловой поиск выключен, второй подсчёт пропущен.")
         return 0
 
     print_numbers(

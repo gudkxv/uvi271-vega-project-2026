@@ -1,8 +1,8 @@
-# Счётчики четырёх веток поиска. Лежат в той же базе, что и карточки.
+# Счётчики поиска. Лежат в той же базе, что и карточки.
 
 import db
 
-BRANCHES = ["words", "model", "rag", "refuse"]
+BRANCHES = ["words", "model", "rag", "refuse", "web"]
 
 
 def init_stats(db_path):

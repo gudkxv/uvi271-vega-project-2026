@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% from 'ui.html' import hero %}
+{% macro links(items) %}
+<ul class="results">
+  {% for item in items %}
+  <li><a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">{{ item.title }} {{ icon('out') }}</a>
+    {% if item.snippet %}<p class="meta">{{ item.snippet }}</p>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endmacro %}
+{% block body %}
+{% if web_enabled %}
+{{ hero('Веб-поиск', 'Публичные источники', 'Тема или акт', 'web', query, ['Устав железнодорожного транспорта', 'Переадресовка грузов', '18-ФЗ'], token, max_query) }}
+<div class="notice">{{ icon('web') }}<div>По кнопке «Искать в сети» текст из поля получат <b>Legalacts.ru</b> и <b>Минтранс России</b>. Не вводите ФИО, номера накладных и внутренние сведения. Примеры только заполняют поле.</div></div>
+{% if error %}<p class="miss" role="alert">{{ error }}</p>{% endif %}
+{% if groups %}
+<div class="toolbar">
+  <h2>Материалы из интернета</h2>
+  <form action="https://yandex.ru/search/" method="get" target="_blank" rel="noopener noreferrer">
+    <input type="hidden" name="text" value="{{ query }}">
+    <button class="more" type="submit">Повторить запрос в Яндексе {{ icon('out') }}</button>
+  </form>
+</div>
+<p class="meta">Публикации не проходили проверку команды. Сверьте дату, редакцию и пункт в первоисточнике.</p>
+<div class="columns">
+{% for group in groups %}
+  <section>
+    <h3><a href="{{ group.url }}" target="_blank" rel="noopener noreferrer">{{ group.host }} {{ icon('out') }}</a></h3>
+    {% if group.results is none %}
+      <p class="miss">Не удалось загрузить выдачу. Повторите поиск позже или откройте сайт по ссылке выше.</p>
+    {% elif not group.results %}
+      <p class="meta">По этому запросу ничего не найдено.</p>
+    {% else %}
+      {% set primary = group.results|rejectattr('partial')|list %}
+      {% set partial = group.results|selectattr('partial')|list %}
+      {% if primary %}{{ links(primary) }}{% endif %}
+      {% if partial %}
+      <details class="other">
+        <summary>Другие материалы портала ({{ partial|length }})</summary>
+        <p class="meta">В видимой части этих публикаций есть не все слова запроса.</p>
+        {{ links(partial) }}
+      </details>
+      {% endif %}
+    {% endif %}
+  </section>
+{% endfor %}
+</div>
+{% else %}
+<h2>Где ищем</h2>
+<div class="columns">
+  <article><h3>Legalacts.ru</h3><p>Правовые акты и судебные решения. Для точного поиска укажите название документа или его номер.</p></article>
+  <article><h3>Минтранс России</h3><p>Документы и новости министерства. Начните с короткой фразы, например «перевозка грузов».</p></article>
+</div>
+{% endif %}
+{% else %}
+<h2>Веб-поиск отключён</h2>
+<a href="{{ url_for('home') }}">Вернуться в локальный справочник</a>
+{% endif %}
+{% endblock %}

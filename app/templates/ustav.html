@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from 'ui.html' import hero %}
+{% block body %}
+{{ hero('Устав ЖДТ РФ', 'Локальная копия · 18-ФЗ', 'Номер статьи или точная фраза', 'ustav', query, ['Статья 31', 'Статья 33', 'Статья 38', 'Статья 123']) }}
+<div class="toolbar">
+  <h2>Статьи Устава <span class="count">{{ rows|length }}</span></h2>
+  {% if query %}<a href="{{ url_for('ustav') }}">Все статьи</a>{% endif %}
+</div>
+<p class="meta">Устав железнодорожного транспорта РФ. Локальная редакция от 01.09.2026. Проверяйте актуальность на портале правовой информации.</p>
+<ul class="results">
+  {% for row in rows %}
+    <li><a href="{{ url_for('article', number=row.clause_ref.split()[-1]) }}">{{ row.clause_ref|capitalize }} {{ icon('arrow') }}</a>
+    <p class="meta">{{ row.excerpt }}</p></li>
+  {% else %}
+    <li>Статья или фраза не найдена. Укажите номер статьи или сократите фразу.</li>
+  {% endfor %}
+</ul>
+{% endblock %}

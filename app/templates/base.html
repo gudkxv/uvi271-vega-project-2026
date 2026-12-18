@@ -1,114 +1,41 @@
+{% from 'ui.html' import icon %}
 <!DOCTYPE html>
 <html lang="ru">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ title }} — помощник по нормативке</title>
+  <title>{{ title }} — Вега</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script defer src="{{ url_for('static', filename='main.js') }}"></script>
 </head>
 <body>
-  <aside class="live-stats" aria-live="polite" data-stats-url="{{ url_for('branch_stats') }}">
-    <button type="button" class="live-tab" aria-expanded="true" aria-controls="live-stats-body">
-      <span class="live-dot"></span>
-      <span class="live-tab-label">Статистика</span>
-    </button>
-    <div class="live-body" id="live-stats-body">
-    <ul>
-      <li>
-        <span class="live-label">Поиск по словам</span>
-        <strong class="live-count" data-branch="words">{{ stats.words }}</strong>
-      </li>
-      <li>
-        <span class="live-label">Поиск модели по смыслу</span>
-        <strong class="live-count" data-branch="model">{{ stats.model }}</strong>
-      </li>
-      <li>
-        <span class="live-label">Поиск модели в RAG</span>
-        <strong class="live-count" data-branch="rag">{{ stats.rag }}</strong>
-      </li>
-      <li>
-        <span class="live-label">Честный отказ</span>
-        <strong class="live-count" data-branch="refuse">{{ stats.refuse }}</strong>
-      </li>
-    </ul>
-    <p class="live-reset"><a href="{{ url_for('reset_stats') }}">Сбросить</a></p>
-    </div>
-  </aside>
   <header>
-    <div class="wrap">
-      <p class="mark">УВИ-271 · команда «Вега»</p>
-      <h1><a href="{{ url_for('home') }}">Помощник по нормативке</a></h1>
-      <p class="note">Учебный справочник готовых ответов. Это не юридическое заключение и не расчёт тарифа.</p>
-      <nav>
-        <a href="{{ url_for('home') }}">Поиск</a>
-        <a href="{{ url_for('g0_page') }}">Каталог Г0</a>
-        <a href="{{ url_for('edit_list') }}">Правка карточек</a>
+    <div class="wrap top">
+      <a class="brand" href="{{ url_for('home') }}">
+        <svg width="37" height="35" viewBox="0 0 40 36" aria-hidden="true">
+          <path fill="#007d71" d="M0 4h9l11 22 9-17h9L24 35h-8z"/>
+          <path fill="#ef972d" d="M22 0h8L20 20l-4-8z"/>
+        </svg>Вега
+      </a>
+      <nav aria-label="Основное меню">
+        {% for endpoint, label, symbol in [('home','Поиск','search'),('ustav','Устав','book'),('web','Веб-поиск','web'),('g0_page','Каталог Г0','catalog'),('edit_list','Правка карточек','edit')] %}
+          {% if endpoint != 'web' or web_enabled %}
+            <a href="{{ url_for(endpoint) }}" {% if request.endpoint == endpoint or (request.endpoint, endpoint) in [('card_page','home'),('article','ustav'),('edit_card','edit_list')] %}aria-current="page"{% endif %}>{{ icon(symbol) }}{% if endpoint in ('edit_list','g0_page') %}<span class="long">{{ label }}</span><span class="short">{{ 'Правка' if endpoint == 'edit_list' else 'Г0' }}</span>{% else %}{{ label }}{% endif %}</a>
+          {% endif %}
+        {% endfor %}
       </nav>
+      <details class="stats" data-url="{{ url_for('branch_stats') }}">
+        <summary>{{ icon('stats') }} Статистика</summary>
+        <section>
+          {% for key, label in [('words','Поиск по словам'),('model','Поиск модели по смыслу'),('rag','Поиск модели в RAG'),('refuse','Честный отказ'),('web','Веб-поиск')] %}
+            <div>{{ label }} <b data-branch="{{ key }}">{{ stats[key] }}</b></div>
+          {% endfor %}
+          <form method="post" action="{{ url_for('reset_stats') }}"><button>Сбросить</button></form>
+        </section>
+      </details>
     </div>
   </header>
-  <main class="wrap">
-    {% block body %}{% endblock %}
-  </main>
-  <script>
-    (function () {
-      var box = document.querySelector(".live-stats");
-      if (!box) {
-        return;
-      }
-      var url = box.getAttribute("data-stats-url");
-      var resetLink = box.querySelector(".live-reset a");
-      var tab = box.querySelector(".live-tab");
-      var names = ["words", "model", "rag", "refuse"];
-
-      function show(data) {
-        var i;
-        for (i = 0; i < names.length; i++) {
-          var name = names[i];
-          var node = box.querySelector('[data-branch="' + name + '"]');
-          var next = String(data[name]);
-          if (node.textContent !== next) {
-            node.textContent = next;
-            node.classList.remove("bump");
-            node.offsetWidth;
-            node.classList.add("bump");
-          }
-        }
-      }
-
-      function load() {
-        fetch(url, {cache: "no-store"})
-          .then(function (response) {
-            return response.json();
-          })
-          .then(show)
-          .catch(function () {});
-      }
-
-      if (tab) {
-        tab.addEventListener("click", function () {
-          var closed = box.classList.toggle("is-collapsed");
-          if (closed) {
-            tab.setAttribute("aria-expanded", "false");
-          } else {
-            tab.setAttribute("aria-expanded", "true");
-          }
-        });
-      }
-
-      if (resetLink) {
-        resetLink.addEventListener("click", function (event) {
-          event.preventDefault();
-          fetch(resetLink.getAttribute("href"), {method: "POST", cache: "no-store"})
-            .then(function (response) {
-              return response.json();
-            })
-            .then(show)
-            .catch(function () {});
-        });
-      }
-
-      setInterval(load, 1000);
-    })();
-  </script>
+  <main class="wrap">{% block body %}{% endblock %}</main>
+  <footer class="wrap">УВИ-271 · Команда «Вега» · Учебный справочник. Ответы требуют сверки с действующей редакцией документа.</footer>
 </body>
 </html>

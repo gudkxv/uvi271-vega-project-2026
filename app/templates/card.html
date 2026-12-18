@@ -1,9 +1,11 @@
 {% extends "base.html" %}
 {% block body %}
+<a href="{{ url_for('home') }}">← К поиску</a>
+<article class="reading">
 <p class="meta">{{ card.question_id }} · {{ card.category }}</p>
 <h2>{{ card.question }}</h2>
 <p>{% include "status.html" %}</p>
-<article>
+
   <h3>Ответ</h3>
   <p>{{ card.answer_text }}</p>
   <h3>Когда применяется</h3>
@@ -13,6 +15,9 @@
   <p>{{ card.act_number }}</p>
   <p>Пункт: {{ card.clause_ref }}</p>
   <p>Редакция: {{ card.edition }}</p>
+  {% if number %}
+  <p><a href="{{ url_for('article', number=number) }}">Открыть текст статьи в справочнике {{ icon('arrow') }}</a></p>
+  {% endif %}
   {% if card.source_url.startswith("http://") or card.source_url.startswith("https://") %}
   <p><a href="{{ card.source_url }}">Открыть источник</a></p>
   {% endif %}
