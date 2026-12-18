@@ -24,15 +24,19 @@
           {% endif %}
         {% endfor %}
       </nav>
-      <details class="stats" data-url="{{ url_for('branch_stats') }}">
-        <summary>{{ icon('stats') }} Статистика</summary>
-        <section>
-          {% for key, label in [('words','Поиск по словам'),('model','Поиск модели по смыслу'),('rag','Поиск модели в RAG'),('refuse','Честный отказ'),('web','Веб-поиск')] %}
-            <div>{{ label }} <b data-branch="{{ key }}">{{ stats[key] }}</b></div>
-          {% endfor %}
-          <form method="post" action="{{ url_for('reset_stats') }}"><button>Сбросить</button></form>
-        </section>
-      </details>
+      <div class="reports">
+        <a class="dashboard-link" href="{{ url_for('analytics') }}" {% if request.endpoint == 'analytics' %}aria-current="page"{% endif %}>{{ icon('stats') }} Аналитика</a>
+        <details class="stats" data-url="{{ url_for('branch_stats') }}">
+          <summary aria-label="Статистика" title="Быстрые счётчики">{{ icon('next') }}</summary>
+          <section>
+            {% for key, label in [('words','Поиск по словам'),('model','Поиск модели по смыслу'),('rag','Поиск модели в RAG'),('refuse','Честный отказ'),('web','Веб-поиск')] %}
+              <div>{{ label }} <b data-branch="{{ key }}">{{ stats[key] }}</b></div>
+            {% endfor %}
+            <a href="{{ url_for('analytics') }}">Открыть аналитику {{ icon('arrow') }}</a>
+            <form method="post" action="{{ url_for('reset_stats') }}"><button>Сбросить поиск</button></form>
+          </section>
+        </details>
+      </div>
     </div>
   </header>
   <main class="wrap">{% block body %}{% endblock %}</main>

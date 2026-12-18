@@ -2,6 +2,12 @@
 {% from 'ui.html' import hero, results %}
 {% block body %}
 {{ hero('Помощник по нормативке', 'Локальный справочник', 'Вопрос или статья', 'home', query, ['Переадресовка', 'Срок доставки', 'Акт общей формы', 'Статья 33']) }}
+{% if effective != query %}
+<div class="notice correction">
+  <span>Ищем по исправленному запросу «<strong>{{ effective }}</strong>»</span>
+  <a href="{{ url_for('home', q=query, category=category, exact=1) }}">Искать как введено</a>
+</div>
+{% endif %}
 <div class="toolbar">
   <h2>{{ {'list':'Проверенные темы', 'found':'Подходящие карточки', 'model':'По словам карточка не нашлась'}.get(mode, 'Результаты поиска') }}
     {% if cards %}<span class="count">{{ cards|length }}</span>{% endif %}
@@ -25,7 +31,7 @@
   <p>Попробуйте сократить запрос или сверить формулировку в документе.</p>
   <div class="tools">
     {% if category %}<a href="{{ url_for('home', q=query) }}">Все категории</a>{% endif %}
-    <a href="{{ url_for('ustav', q=query) }}">Искать в Уставе</a>
+    <a href="{{ url_for('ustav', q=effective) }}">Искать в Уставе</a>
     {% if web_enabled %}<a href="{{ url_for('web') }}">Перейти к веб-поиску {{ icon('arrow') }}</a>{% endif %}
   </div>
 </section>
@@ -44,7 +50,7 @@
 {% endif %}
 {% if related %}
 <h2>Похожие темы</h2>
-<p class="meta">Совпала только часть запроса. Проверьте условия применения.</p>
+<p class="meta">Есть общие слова или близкие формулировки. Проверьте условия применения.</p>
 {{ results(related, 'related') }}
 {% endif %}
 {% else %}

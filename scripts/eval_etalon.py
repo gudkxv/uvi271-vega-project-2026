@@ -70,7 +70,7 @@ def count_rows(rows, cards, finder):
 
 
 def word_finder(row, cards):
-    return search.find_cards(cards, row["вопрос"])
+    return search.lookup(cards, row["вопрос"])[0]
 
 
 def print_numbers(title, numbers):
@@ -84,10 +84,10 @@ def print_numbers(title, numbers):
 
 def model_finder(path, cache):
     def finder(row, cards):
-        found = search.find_cards(cards, row["вопрос"])
+        found, effective = search.lookup(cards, row["вопрос"])
         if len(found) > 0:
             return found
-        choice = model.choose_card(path, row["вопрос"], cards, cache)
+        choice = model.choose_card(path, effective, cards, cache)
         if choice["card_id"] == "":
             return []
         chosen = []
@@ -106,7 +106,7 @@ def main():
 
     # Подсказка не равна правильному ответу. Считаем её отдельно.
     missing = [row for row in rows if not word_finder(row, cards)]
-    hints = [(row, search.suggestions(cards, row["вопрос"])) for row in missing]
+    hints = [(row, search.suggestions(cards, search.correct_query(cards, row["вопрос"]))) for row in missing]
     own = [row for row, _ in hints if is_own(row)]
     hit = sum(is_own(row) and any(c["card_id"] == row["карточка"] for c in items)
               for row, items in hints)

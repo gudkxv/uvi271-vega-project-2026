@@ -1,11 +1,13 @@
 # Локальный справочник. Запуск: python3 app/app.py
 
 import argparse
+import hashlib
 import os
 import re
 import secrets
 import sys
 from pathlib import Path
+from time import perf_counter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -18,7 +20,7 @@ import norms
 import search
 import stats
 import websearch
-from flask import Flask, abort, jsonify, redirect, render_template, request, url_for
+from flask import Flask, abort, jsonify, make_response, redirect, render_template, request, url_for
 
 
 def create_app(cards_path, questions_path, db_path):
@@ -36,6 +38,7 @@ def create_app(cards_path, questions_path, db_path):
     application.config["WEB_ENABLED"] = os.environ.get("VEGA_WEB", "1") != "0"
     application.config["MAX_CONTENT_LENGTH"] = 256 * 1024
     web_token = secrets.token_urlsafe(32)
+    feedback_token = secrets.token_urlsafe(32)
     charter = load_charter(Path(ROOT) / "data" / "norms")
 
     @application.after_request
@@ -71,6 +74,8 @@ def create_app(cards_path, questions_path, db_path):
     def ustav():
         query = request.args.get("q", "").strip()
         number = article_number(query)
+        if query and request.method == "GET":
+            stats.add_hit(db_path, "charter")
         if number in charter:
             return redirect(url_for("article", number=number))
         needle = search.normalize(query)
@@ -99,6 +104,14 @@ def create_app(cards_path, questions_path, db_path):
         counts = stats.read_counts(application.config["DB_PATH"])
         return {"stats": counts, "web_enabled": application.config["WEB_ENABLED"]}
 
+    @application.get("/analytics")
+    def analytics():
+        period = request.args.get("period", "all")
+        if period not in ("7", "30", "all"):
+            abort(400)
+        return render_template("analytics.html", title="Аналитика", period=period,
+                               report=stats.report(db_path, period))
+
     @application.get("/stats")
     def branch_stats():
         response = jsonify(stats.read_counts(application.config["DB_PATH"]))
@@ -112,9 +125,15 @@ def create_app(cards_path, questions_path, db_path):
 
     @application.get("/")
     def home():
+        started = perf_counter()
         query = request.args.get("q", "").strip()
+        if len(query) > 300:
+            abort(400)
+        effective = query
         number = article_number(query)
         if number in charter:
+            if request.method == "GET":
+                stats.add_hit(db_path, "charter")
             return redirect(url_for("article", number=number))
         if number:
             return redirect(url_for("ustav", q=number))
@@ -133,42 +152,79 @@ def create_app(cards_path, questions_path, db_path):
         found = verified
         mode = "list" if verified else "empty"
         if query:
-            found = search.find_cards(verified, query)
+            found, effective = search.lookup(
+                verified, query, autocorrect=request.args.get("exact") != "1",
+            )
             mode = "found"
             if not found:
                 choice = model.choose_card(
-                    application.config["MODEL_PATH"], query, verified, application.config["MODEL_CACHE"],
+                    application.config["MODEL_PATH"], effective, verified, application.config["MODEL_CACHE"],
                 )
                 model_asked = choice["asked"]
                 found = [card for card in verified if card["card_id"] == choice["card_id"]]
                 mode = "model"
             if not found:
-                related = search.suggestions(verified, query)
+                related = search.suggestions(verified, effective)
                 if not category:
                     articles = norms.find_articles(
-                        application.config["NORMS_PATH"], query, application.config["NORMS_CACHE"],
+                        application.config["NORMS_PATH"], effective, application.config["NORMS_CACHE"],
                     )
                 mode = "norms" if articles else "miss"
             branch = {"found": "words", "model": "model", "norms": "rag", "miss": "refuse"}
-            stats.add_hit(db_path, branch[mode])
+            elapsed_ms = (perf_counter() - started) * 1000
+            if request.method == "GET":
+                stats.add_hit(db_path, branch[mode], elapsed_ms, corrected=effective != query)
 
         return render_template(
             "index.html", title="Поиск", query=query, cards=found,
             articles=articles, mode=mode, model_asked=model_asked, related=related,
-            category=category, categories=categories,
+            category=category, categories=categories, effective=effective,
         )
 
-    @application.get("/card/<card_id>")
+    @application.route("/card/<card_id>", methods=["GET", "POST"])
     def card_page(card_id):
         card = db.get_card(application.config["DB_PATH"], card_id)
         if card is None:
             return render_template("missing.html", title="Нет карточки"), 404
         if card["status"] != "проверено":
+            if request.method == "POST":
+                abort(404)
             return render_template("hidden.html", title="Карточка не подтверждена", card=card)
+
+        # У каждого браузера свой случайный ключ. В таблицу попадает только
+        # хеш с ID карточки, поэтому оценки разных тем нельзя связать по ключу.
+        browser = request.cookies.get("vega_feedback", "")
+        new_browser = not re.fullmatch(r"[a-f0-9]{48}", browser)
+        if new_browser:
+            browser = secrets.token_hex(24)
+        voter = hashlib.sha256(f"{card_id}:{browser}".encode()).hexdigest()
+        if request.method == "POST":
+            if new_browser or not secrets.compare_digest(
+                    request.form.get("token", "").encode(), feedback_token.encode()):
+                abort(403)
+            choices = {"yes": 1, "no": 0, "clear": None}
+            value = request.form.get("vote")
+            if value not in choices:
+                abort(400)
+            rating = choices[value]
+            stats.vote(db_path, card_id, voter, rating)
+            if request.accept_mimetypes.best == "application/json":
+                return jsonify(rating=rating)
+        elif request.method == "GET":
+            rating = stats.open_card(db_path, card_id, voter)
+        else:
+            rating = None
         number = article_number(card["clause_ref"])
         if "18-ФЗ" not in card["act_number"] or number not in charter:
             number = None
-        return render_template("card.html", title="Карточка", card=card, number=number)
+        response = make_response(render_template(
+            "card.html", title="Карточка", card=card, number=number, rating=rating,
+            feedback_token=feedback_token,
+        ))
+        if new_browser:
+            response.set_cookie("vega_feedback", browser, max_age=31536000,
+                                path="/card/", httponly=True, samesite="Lax")
+        return response
 
     @application.get("/g0")
     def g0_page():

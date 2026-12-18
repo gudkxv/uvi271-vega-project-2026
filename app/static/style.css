@@ -216,3 +216,104 @@ footer { padding: 18px 0 32px }
   .eyebrow { font-size: 11px }
   .search button { padding-inline: 8px }
 }
+
+/* Ссылка на отчёт и раскрывающиеся счётчики */
+.reports, .dashboard-link { display: flex; align-items: center }
+.reports { border-radius: 9px; border: 1px solid var(--line); background: white }
+.dashboard-link { gap: 8px; padding: 8px 11px; color: #425f64; font-size: 14px }
+.dashboard-link[aria-current], .dashboard-link:hover { color: var(--green); background: #e8f4f1; border-radius: 8px 0 0 8px }
+.stats summary { border: 0; border-radius: 0; border-left: 1px solid var(--line); padding: 2px 7px }
+.stats summary .icon { transform: rotate(90deg) }
+.stats[open] summary .icon { transform: rotate(-90deg) }
+.stats section > a { display: block; margin-top: 14px }
+.correction { flex-wrap: wrap; justify-content: space-between; gap: 8px }
+.feedback { border-top: 1px solid var(--line); margin-top: 26px; padding-top: 2px }
+.feedback .tools { gap: 10px }
+.feedback button { background: white; border: 1px solid #c9d9da; color: var(--ink); padding: 8px 15px }
+.feedback button:hover { border-color: var(--green) }
+.feedback button[aria-pressed=true] { color: white; background: var(--green); border-color: var(--green) }
+.feedback button[value=no][aria-pressed=true] { background: #944226; border-color: #944226 }
+.feedback button[value=clear] { font-size: 14px; color: var(--subtle); border: none; text-decoration: underline }
+
+/* Отчёт */
+.dashboard { font-variant-numeric: tabular-nums }
+.dashboard .toolbar { margin: 4px 0 22px; gap: 15px }
+.dashboard h1 { margin: 0; font-size: clamp(26px,3vw,34px) }
+.periods { display: flex; background: #e6eded; padding: 4px; border-radius: 10px }
+.periods a { padding: 7px 16px; border-radius: 7px; color: var(--subtle); font-size: 14px }
+.periods [aria-current] { background: white; color: var(--green); box-shadow: 0 1px 5px #143b421a }
+.metrics, .charts { display: grid; gap: 16px; margin-bottom: 16px }
+.metrics { grid-template-columns: repeat(4, minmax(0, 1fr)) }
+.charts { grid-template-columns: 1.45fr 1fr }
+.dashboard section { min-width: 0; background: white; border-radius: 15px; border: 1px solid var(--line); padding: 22px 24px }
+.dashboard h2 { margin: 0; font-size: 20px }
+.dashboard .meta { margin: 5px 0 18px }
+.metric span { font-size: 15px; font-weight: 550; color: #486167 }
+.metric .icon { margin-right: 4px; color: var(--green) }
+.metric:nth-child(2) .icon { color: #b26122 }
+.metric strong { font-size: 32px; display: block; line-height: 1.2; margin: 12px 0 5px; letter-spacing: -.025em }
+.metric small { color: var(--subtle); font-size: 13px; white-space: pre-wrap }
+.distribution { display: grid; grid-template-columns: minmax(134px, 42%) 1fr 40px; gap: 8px; align-items: center; margin: 12px 0; font-size: 14px }
+.distribution b { text-align: right }
+.distribution div, .distribution i { display: block; height: 8px; border-radius: 6px; background: #edf2f2 }
+.distribution i { background: #128478 }
+.distribution.refuse i { background: #db843a }
+.distribution.web i, .distribution.charter i { background: #577faf }
+.dashboard .distribution + p, .dashboard .legacy { margin: 18px 0 0; font-size: 13px }
+.plot {
+  display: flex; height: 160px; align-items: stretch; margin: 46px 0 38px;
+  background: repeating-linear-gradient(to top,#e8eeee 0px,#e8eeee 1px,transparent 1px,transparent 40px);
+  border-bottom: 1px solid var(--line);
+}
+.bar { flex: 1; position: relative; display: flex; align-items: end; justify-content: center; min-width: 0 }
+.bar > div { background: #158779; border-radius: 5px 5px 0 0; width: min(60%,42px); position: relative; min-height: 2px }
+.bar:hover > div, .bar:focus > div { background: #064b45 }
+.bar b, .bar small, .tip { position: absolute; text-align: center; white-space: nowrap; font-size: 13px }
+.bar b { bottom: 100%; padding-bottom: 4px; left: 50%; transform: translateX(-50%) }
+.bar small { top: 100%; margin-top: 8px; color: var(--subtle) }
+.tip { display: none; background: #123942; color: white; border-radius: 6px; padding: 5px 10px; top: -36px; z-index: 1 }
+.bar:is(:hover, :focus) .tip { display: block }
+.bar:nth-child(-n+4) .tip { left: 0 }
+.bar:nth-last-child(-n+4) .tip { right: 0; left: auto }
+.days-30 .bar b, .days-30 .bar:not(:nth-child(5n+3)) small { display: none }
+.days-30 .bar > div { width: 75%; border-radius: 3px 3px 0 0 }
+.empty-chart, .empty-list { background: #f6f9f9; color: var(--subtle); border-radius: 10px; font-size: 15px; text-align: center }
+.empty-chart { display: grid; justify-items: center; align-content: center; min-height: 190px; gap: 12px }
+.empty-chart > .icon { width: 28px; height: 28px; color: #74a8a1 }
+.empty-list { padding: 24px 12px }
+.card-line { display: grid; grid-template-columns: 1fr repeat(3, 110px); gap: 8px; padding: 14px 0; border-top: 1px solid var(--line); align-items: center; font-size: 15px }
+.card-line a { color: var(--ink) }
+.card-line span:not(:first-child) { text-align: center }
+.table-head { font-size: 13px; color: var(--subtle) }
+.positive { color: var(--green) }
+.negative { font-weight: 650; color: #ab4828 }
+.definitions { margin-top: 16px; font-size: 14px; color: var(--subtle) }
+.definitions summary { padding: 13px 20px }
+@media (max-width: 960px) {
+  .metrics { grid-template-columns: repeat(2, minmax(0,1fr)) }
+  .charts { grid-template-columns: 1fr 1fr }
+  .dashboard section { padding: 18px }
+}
+@media (max-width: 740px) {
+  .charts { grid-template-columns: minmax(0,1fr) }
+  .metrics, .charts { gap: 10px; margin-bottom: 10px }
+  .metric strong { font-size: 25px }
+  .metric span, .metric small { font-size: 13px }
+  .dashboard section { padding: 15px }
+  .dashboard h2 { font-size: 18px }
+  .periods { width: 100% }
+  .periods a { padding: 6px 4px; flex: 1; text-align: center }
+  .card-line { grid-template-columns: repeat(3, minmax(0,1fr)); font-size: 14px }
+  .card-line a { grid-column: 1/-1 }
+  .table-head span:first-child { display: none }
+  .table-head { font-size: 12px }
+  .bar small { font-size: 11px }
+  .feedback button { padding: 8px 10px; font-size: 14px }
+}
+@media (max-width: 390px) {
+  .metric .icon { display: none }
+  .reports .dashboard-link { padding-inline: 8px }
+  .distribution { grid-template-columns: 125px 1fr 32px }
+  .dashboard .metric { padding: 13px 10px }
+  .bar small { font-size: 10px }
+}

@@ -13,7 +13,7 @@
   <h3>Норма</h3>
   <p>{{ card.document_title }}</p>
   <p>{{ card.act_number }}</p>
-  <p>Пункт: {{ card.clause_ref }}</p>
+  <p>Основание — {{ card.clause_ref }}</p>
   <p>Редакция: {{ card.edition }}</p>
   {% if number %}
   <p><a href="{{ url_for('article', number=number) }}">Открыть текст статьи в справочнике {{ icon('arrow') }}</a></p>
@@ -24,5 +24,18 @@
   {% if card.checked_at %}
   <p class="meta">Дата проверки: {{ card.checked_at }}{% if card.checked_by %}. Проверил: {{ card.checked_by }}{% endif %}</p>
   {% endif %}
+  <form class="feedback" method="post">
+    <input type="hidden" name="token" value="{{ feedback_token }}">
+    <h3>Ответ помог?</h3>
+    <div class="tools">
+      {% for value, label in [('yes','Да, помог'), ('no','Нет, не помог')] %}
+      <button type="submit" name="vote" value="{{ value }}" aria-pressed="{{ 'true' if rating == (1 if value == 'yes' else 0) else 'false' }}">
+        {{ icon(value) }} {{ label }}
+      </button>
+      {% endfor %}
+      <button type="submit" name="vote" value="clear" {% if rating is none %}hidden{% endif %}>Убрать оценку</button>
+    </div>
+    <p class="meta" role="status">{% if rating is not none %}Спасибо! Оценка сохранена.{% else %}Оценка поможет команде улучшить карточку.{% endif %}</p>
+  </form>
 </article>
 {% endblock %}

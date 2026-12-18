@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% macro metric(name, symbol, value, note) %}
+  <section class="metric">
+    <span>{{ icon(symbol) }} {{ name }}</span>
+    <strong>{{ value }}</strong>
+    <small>{{ note }}</small>
+  </section>
+{% endmacro %}
+{% block body %}
+{% set r = report %}
+<div class="dashboard">
+  <div class="toolbar">
+    <h1>Аналитика поиска</h1>
+    <div class="periods" role="group" aria-label="Период отчёта">
+      {% for key, label in [('7','7 дней'), ('30','30 дней'), ('all','Всё время')] %}
+        <a href="{{ url_for('analytics', period=key) }}" {% if period == key %}aria-current="true"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="metrics">
+    {{ metric('Всего запросов', 'search', r.total, 'Справочник, Устав и интернет') }}
+    {{ metric('Доля отказов', 'warn', r.refused ~ '%' if r.local else '—', r.counts.refuse ~ ' из ' ~ r.local ~ ' в справочнике') }}
+    {{ metric('Время обработки', 'time', (r.average|string|replace('.', ',')) ~ ' мс' if r.timed else '—', 'Замеров на сервере · ' ~ r.timed) }}
+    {{ metric('Ответ помог', 'yes', r.helpful ~ '%' if r.helpful is not none else '—', 'Да · ' ~ r.yes ~ '     Нет · ' ~ r.no) }}
+  </div>
+  <div class="charts">
+    <section>
+      <h2>Запросы по дням</h2>
+      <p class="meta">Все разделы за последние {{ r.series|length }} дней</p>
+      {% if r.series.values()|sum %}
+      <div class="plot days-{{ r.series|length }}">
+        {% for day, n in r.series.items() %}
+          <div class="bar" tabindex="0" aria-label="{{ day }} · запросов {{ n }}">
+            <span class="tip">{{ day[8:] }}.{{ day[5:7] }} · {{ n }}</span>
+            <div style="height:{{ (n * 100 / r.peak)|round(2) }}%">{% if n %}<b>{{ n }}</b>{% endif %}</div>
+            <small>{{ day[8:] }}.{{ day[5:7] }}</small>
+          </div>
+        {% endfor %}
+      </div>
+      {% else %}
+        <div class="empty-chart">{{ icon('stats') }}<span>За эти дни запросов пока нет</span>
+          <a href="{{ url_for('home') }}">Открыть поиск {{ icon('arrow') }}</a>
+        </div>
+      {% endif %}
+      {% if r.undated %}<p class="meta legacy">Запросов без даты в общих итогах — {{ r.undated }}. На графике они скрыты.</p>{% endif %}
+    </section>
+    <section>
+      <h2>Как искали</h2>
+      <p class="meta">Запросы за выбранный период</p>
+      {% for key,label in [('words','По словам'), ('model','По смыслу'), ('rag','Статьи по смыслу'), ('refuse','Без результата'), ('charter','Поиск в Уставе'), ('web','Веб-поиск')] %}
+        <div class="distribution {{ key }}">
+          <span>{{ label }}</span><div><i style="width:{{ (100 * r.counts[key] / r.total)|round(2) if r.total else 0 }}%"></i></div><b>{{ r.counts[key] }}</b>
+        </div>
+      {% endfor %}
+      <p class="meta">Запросов с автоисправлением — {{ r.corrected }}</p>
+    </section>
+  </div>
+  <section class="popularity">
+    <h2>Популярные карточки</h2>
+    <p class="meta">По числу открытий. Оценку можно изменить в самой карточке.</p>
+    {% if r.cards %}
+      <div class="card-line table-head"><span>Тема</span><span>Открыли</span><span>Помогло</span><span>Не помогло</span></div>
+      {% for card in r.cards %}
+      <div class="card-line">
+        <a href="{{ url_for('card_page', card_id=card.card_id) }}">{{ card.question }}</a>
+        <span>{{ card.opens }}</span>
+        <span class="positive">{{ card.yes }}</span>
+        <span class="{{ 'negative' if card.no }}">{{ card.no }}</span>
+      </div>
+      {% endfor %}
+    {% else %}
+      <div class="empty-list">За выбранный период нет открытий или оценок проверенных карточек.</div>
+    {% endif %}
+  </section>
+  <details class="definitions other">
+    <summary>Как считаются показатели</summary>
+    <p>Один непустой поиск считается одним запросом, включая повторную загрузку страницы выдачи. Переход к статье по номеру относится к Уставу. Веб-поиск учитывается один раз на два портала.</p>
+    <p>Доля отказов показывает, как часто поиск по справочнику не нашёл ни карточки, ни близкой статьи. Подсказки не считаются найденным ответом. Отдельные поиски по Уставу и в сети в эту долю не входят.</p>
+    <p>Время обработки измеряется на сервере до формирования страницы. Время чтения и работа сотрудника сюда не входят. Для старых запросов замеров нет.</p>
+    <p>Учитывается последняя оценка каждой проверенной карточки из одного браузера по дате изменения оценки. Доля «Да» рассчитывается среди оставленных оценок. Смена браузера или очистка cookie позволяет оценить повторно.</p>
+    <p>Сводка хранится на этом компьютере без текста вопросов. Дни определяются по местному времени. Сброс поиска сохраняет открытия и оценки.</p>
+  </details>
+</div>
+{% endblock %}
